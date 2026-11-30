@@ -410,4 +410,12 @@ jobs:
           paintSound();fresh();
           })();
           </script>
-      
+                    </body>
+          </html>
+          BP_EOF
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlockPuzzle-32bit-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
