@@ -116,11 +116,13 @@ jobs:
                   webView.setBackgroundColor(Color.rgb(16, 21, 34));
                   WebSettings settings = webView.getSettings();
                   settings.setJavaScriptEnabled(true);
-                  settings.setDomStorageEnabled(false);
+                  settings.setDomStorageEnabled(true);
                   settings.setAllowFileAccess(true);
                   settings.setAllowContentAccess(false);
                   webView.setWebChromeClient(new WebChromeClient());
                   webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                  webView.setOnLongClickListener(v -> true);
+                  webView.setLongClickable(false);
                   setContentView(webView);
                   webView.loadUrl("file:///android_asset/index.html");
               }
@@ -143,137 +145,269 @@ jobs:
           <title>Block Puzzle</title>
           <style>
           :root{--bg:#101522;--panel:#1a2435;--cell:#263247;--text:#f4f7fb;--muted:#9ba9bc;--accent:#61d6a8}
-          *{box-sizing:border-box}
-          body{margin:0;min-height:100vh;background:linear-gradient(160deg,#172238,#0d1220 65%);color:var(--text);font-family:system-ui,Arial,sans-serif;display:flex;justify-content:center;align-items:center;padding:16px;touch-action:manipulation}
+          *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+          html,body{overscroll-behavior:none}
+          body{margin:0;min-height:100vh;background:linear-gradient(160deg,#172238,#0d1220 65%);color:var(--text);font-family:system-ui,Arial,sans-serif;display:flex;justify-content:center;align-items:center;padding:14px}
           .app{width:min(100%,440px)}
-          .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
-          h1{font-size:25px;letter-spacing:.5px;margin:0}
-          .small{font-size:12px;color:var(--muted)}
-          .scorebox{background:var(--panel);padding:9px 15px;border-radius:14px;text-align:center;min-width:100px}
-          .scorebox strong{display:block;font-size:24px}
+          .top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+          h1{font-size:20px;letter-spacing:.5px;margin:0}
+          .small{font-size:11px;color:var(--muted)}
+          .boxes{display:flex;gap:8px}
+          .scorebox{background:var(--panel);padding:7px 12px;border-radius:13px;text-align:center;min-width:78px}
+          .scorebox strong{display:block;font-size:21px}
           .board-wrap{background:#172235;border:1px solid #2b3b54;border-radius:18px;padding:10px;box-shadow:0 12px 32px #0005}
           #board{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;aspect-ratio:1}
-          .cell{background:var(--cell);border-radius:5px;aspect-ratio:1;transition:background .08s}
+          .cell{background:var(--cell);border-radius:5px;aspect-ratio:1}
           .cell.filled{background:var(--c,#62d6a8);box-shadow:inset 0 -3px #0002}
-          .cell.hint{outline:2px solid #ffffff88;outline-offset:-2px}
+          .cell.pv{background:var(--c);opacity:.55}
+          .cell.wc{outline:2px solid #fff;outline-offset:-2px;opacity:.9}
+          .cell.clearing{animation:pop .24s ease-out forwards}
+          @keyframes pop{0%{transform:scale(1);filter:brightness(1.8)}100%{transform:scale(.15);opacity:0}}
           .pieces{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
           .piece-slot{height:104px;border-radius:15px;background:var(--panel);border:1px solid #2b3b54;display:flex;align-items:center;justify-content:center;touch-action:none}
-          .piece{display:grid;gap:3px;grid-template-columns:repeat(4,19px);grid-auto-rows:19px}
+          .piece{display:grid;gap:3px;grid-auto-rows:19px}
+          .piece.stuck{opacity:.3}
+          .piece-slot.lifted .piece{opacity:.2}
           .mini{width:19px;height:19px;border-radius:4px;background:var(--c)}
-          .empty{background:transparent}
+          .mini.empty{background:transparent}
+          .ghost{position:fixed;left:0;top:0;z-index:100;pointer-events:none;display:grid;gap:4px;filter:drop-shadow(0 8px 10px #000a)}
+          .ghost .mini{border-radius:5px;box-shadow:inset 0 -3px #0002}
           .controls{display:flex;gap:9px;margin-top:12px}
           button{border:0;border-radius:12px;padding:12px 15px;background:#2a3a52;color:var(--text);font-weight:650;font-size:14px;flex:1}
           button.primary{background:var(--accent);color:#10251d}
           .help{color:var(--muted);font-size:12px;text-align:center;margin-top:12px;line-height:1.5}
-          .overlay{position:fixed;inset:0;background:#070b13d9;display:none;align-items:center;justify-content:center;padding:22px}
+          .overlay{position:fixed;inset:0;background:#070b13d9;display:none;align-items:center;justify-content:center;padding:22px;z-index:200}
           .dialog{width:min(100%,340px);background:#1a2639;border:1px solid #3b4c66;border-radius:20px;padding:24px;text-align:center}
-          .dialog h2{margin:0 0 8px}.dialog p{color:var(--muted)}
-          @media(max-height:700px){body{padding:9px}.cell{border-radius:4px}.pieces{margin-top:9px}.piece-slot{height:84px}.controls{margin-top:8px}}
+          .dialog h2{margin:0 0 8px}.dialog p{color:var(--muted);margin:6px 0}
+          #newRec{display:none;color:#f6b84b;font-weight:700}
+          @media(max-height:700px){body{padding:8px}.pieces{margin-top:9px}.piece-slot{height:84px}.controls{margin-top:8px}.help{display:none}}
           </style>
           </head>
           <body>
           <main class="app">
             <div class="top">
-              <div><h1>BLOCK PUZZLE</h1><div class="small">Bloklarni joylashtir va qatorlarni tozala</div></div>
-              <div class="scorebox"><span class="small">BALL</span><strong id="score">0</strong></div>
+              <h1>BLOCK PUZZLE</h1>
+              <div class="boxes">
+                <div class="scorebox"><span class="small">BALL</span><strong id="score">0</strong></div>
+                <div class="scorebox"><span class="small">REKORD</span><strong id="best">0</strong></div>
+              </div>
             </div>
             <div class="board-wrap"><div id="board" aria-label="10 ga 10 o'yin maydoni"></div></div>
             <div class="pieces" id="pieces"></div>
             <div class="controls">
               <button id="restart">Qayta boshlash</button>
-              <button id="sound" class="primary">Ovoz: O‘chiq</button>
+              <button id="sound" class="primary">Ovoz: Yoqilgan</button>
             </div>
-            <div class="help">Pastdagi shaklni bosib, bo‘sh joyga qo‘y. To‘liq qator yoki ustun yo‘qoladi.</div>
+            <div class="help">Shaklni barmoq bilan ushlab maydonga sudrang va qo‘yib yuboring. To‘liq qator yoki ustun yo‘qoladi.</div>
           </main>
           <div class="overlay" id="over">
             <div class="dialog">
               <h2>O‘yin tugadi</h2>
-              <p>Bu yurishda boshqa blokni joylashtirib bo‘lmaydi.</p>
+              <p>Boshqa blokni joylashtirib bo‘lmaydi.</p>
               <h2 id="finalScore">0</h2>
+              <p id="newRec">Yangi rekord!</p>
               <button class="primary" id="again">Yana o‘ynash</button>
             </div>
           </div>
           <script>
           (()=>{
           'use strict';
-          const N=10, colors=['#56c7e8','#f6b84b','#a98af5','#63d69c','#f07891','#6d9df4'];
+          const N=10, GAP=4, LIFT=64;
+          const colors=['#56c7e8','#f6b84b','#a98af5','#63d69c','#f07891','#6d9df4'];
           const shapes=[
-           [[1,1,1,1]], [[1],[1],[1],[1]], [[1,1],[1,1]],
+           [[1,1,1,1]], [[1],[1],[1],[1]], [[1,1],[1,1]], [[1]], [[1,1],[1,0]], [[1,1],[0,1]],
            [[1,1,1],[0,1,0]], [[1,1,1],[1,0,0]], [[1,1,1],[0,0,1]],
            [[1,1,0],[0,1,1]], [[0,1,1],[1,1,0]], [[1,1,1],[1,1,1]],
            [[1,0],[1,0],[1,1]], [[0,1],[0,1],[1,1]], [[1,1,1],[0,1,0],[0,1,0]],
-           [[1,1,1,1],[1,0,0,0]], [[1,1,1],[0,1,1]]
+           [[1,1,1,1],[1,0,0,0]], [[1,1,1],[0,1,1]], [[1,1,1]], [[1],[1],[1]]
           ];
-          let grid,score,items,sound=false,dragging=null;
-          const board=document.getElementById('board'),pieces=document.getElementById('pieces');
-          const scoreEl=document.getElementById('score'),overlay=document.getElementById('over');
+          let grid,score=0,best=0,startBest=0,items=[],sound=true,busy=false,drag=null,ac=null;
+          try{best=+localStorage.getItem('bp_best')||0;sound=localStorage.getItem('bp_sound')!=='0'}catch(e){}
+          const $=id=>document.getElementById(id);
+          const boardEl=$('board'),piecesEl=$('pieces'),scoreEl=$('score'),bestEl=$('best');
+          const overlay=$('over'),finalEl=$('finalScore'),newRec=$('newRec'),soundBtn=$('sound');
+          const cells=[];
+          for(let i=0;i<N*N;i++){const d=document.createElement('div');d.className='cell';boardEl.appendChild(d);cells.push(d)}
+          const cellAt=(x,y)=>cells[y*N+x];
+
+          /* ---- sound ---- */
+          function initAudio(){
+           if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}
+           if(ac&&ac.state==='suspended')ac.resume();
+          }
+          function beep(f,dur,type,delay,vol){
+           if(!sound||!ac)return;
+           const t=ac.currentTime+(delay||0),o=ac.createOscillator(),g=ac.createGain();
+           o.type=type||'sine';o.frequency.value=f;
+           g.gain.setValueAtTime(vol||.15,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+           o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+dur+.02);
+          }
+          const sfx={
+           pick(){beep(660,.05,'sine',0,.08)},
+           place(){beep(440,.09,'triangle',0,.18)},
+           clear(n){for(let i=0;i<3+Math.min(n,3);i++)beep(523*Math.pow(1.122,i*2),.14,'triangle',i*.07,.18)},
+           bad(){beep(150,.12,'square',0,.07)},
+           over(){[392,330,262].forEach((f,i)=>beep(f,.3,'sine',i*.18,.2))}
+          };
+
+          /* ---- game ---- */
           function rand(a){return a[Math.floor(Math.random()*a.length)]}
-          function fresh(){grid=Array.from({length:N},()=>Array(N).fill(null));score=0;scoreEl.textContent='0';overlay.style.display='none';items=[0,1,2].map(()=>makePiece());draw();drawPieces()}
-          function makePiece(){let s=rand(shapes);return {shape:s.map(r=>r.slice()),color:rand(colors),used:false}}
-          function draw(){
-           board.innerHTML='';
+          function makePiece(){return {shape:rand(shapes).map(r=>r.slice()),color:rand(colors),used:false}}
+          function newSet(){items=[makePiece(),makePiece(),makePiece()]}
+          function fresh(){
+           grid=Array.from({length:N},()=>Array(N).fill(null));
+           score=0;startBest=best;busy=false;
+           overlay.style.display='none';
+           newSet();updateScore();render();drawTray();
+          }
+          function updateScore(){
+           scoreEl.textContent=score;
+           if(score>best){best=score;try{localStorage.setItem('bp_best',String(best))}catch(e){}}
+           bestEl.textContent=best;
+          }
+          function render(){
            for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-            const d=document.createElement('div');d.className='cell'+(grid[y][x]?' filled':'');
-            if(grid[y][x])d.style.setProperty('--c',grid[y][x]);
-            d.dataset.x=x;d.dataset.y=y;board.appendChild(d);
+            const d=cellAt(x,y),v=grid[y][x];
+            d.className='cell'+(v?' filled':'');
+            if(v)d.style.setProperty('--c',v);else d.style.removeProperty('--c');
            }
           }
-          function drawPieces(){
-           pieces.innerHTML='';
-           items.forEach((p,i)=>{
-            const slot=document.createElement('div');slot.className='piece-slot';slot.dataset.i=i;
-            if(!p.used){
-             const el=document.createElement('div');el.className='piece';
-             const h=p.shape.length,w=Math.max(...p.shape.map(r=>r.length));
-             el.style.gridTemplateColumns=`repeat(${w},19px)`;
-             p.shape.forEach(row=>{for(let x=0;x<w;x++){const c=document.createElement('div');c.className='mini'+(row[x]?'':' empty');if(row[x])c.style.setProperty('--c',p.color);el.appendChild(c)}});
-             slot.appendChild(el);
-             slot.addEventListener('pointerdown',e=>{e.preventDefault();dragging=i;slot.setPointerCapture(e.pointerId);slot.style.opacity='.55'});
-             slot.addEventListener('pointerup',e=>{slot.style.opacity='1';if(dragging!==null){const target=document.elementFromPoint(e.clientX,e.clientY);const cell=target?.closest('.cell');if(cell)place(dragging,+cell.dataset.x,+cell.dataset.y);dragging=null}});
-             slot.addEventListener('pointercancel',()=>{slot.style.opacity='1';dragging=null});
-             slot.addEventListener('click',()=>{if(!('ontouchstart'in window))selected=i;});
-            }
-            pieces.appendChild(slot);
-           });
-          }
-          let selected=null;
-          board.addEventListener('click',e=>{const c=e.target.closest('.cell');if(!c)return;if(selected!==null){place(selected,+c.dataset.x,+c.dataset.y);selected=null}});
           function canPlace(p,x,y){
            for(let dy=0;dy<p.shape.length;dy++)for(let dx=0;dx<p.shape[dy].length;dx++)if(p.shape[dy][dx]){
-            const yy=y+dy,xx=x+dx;if(yy<0||xx<0||yy>=N||xx>=N||grid[yy][xx])return false;
+            const yy=y+dy,xx=x+dx;
+            if(yy<0||xx<0||yy>=N||xx>=N||grid[yy][xx])return false;
            }
            return true;
           }
+          function fitsSomewhere(p){for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(canPlace(p,x,y))return true;return false}
+          function fullLines(g){
+           const rows=[],cols=[];
+           for(let y=0;y<N;y++)if(g[y].every(Boolean))rows.push(y);
+           for(let x=0;x<N;x++)if(g.every(r=>r[x]))cols.push(x);
+           return {rows,cols};
+          }
+          function drawTray(){
+           piecesEl.innerHTML='';
+           items.forEach((p,i)=>{
+            const slot=document.createElement('div');slot.className='piece-slot';
+            if(!p.used){
+             const el=document.createElement('div');el.className='piece';
+             const w=Math.max(...p.shape.map(r=>r.length));
+             el.style.gridTemplateColumns='repeat('+w+',19px)';
+             p.shape.forEach(row=>{for(let x=0;x<w;x++){const c=document.createElement('div');c.className='mini'+(row[x]?'':' empty');if(row[x])c.style.setProperty('--c',p.color);el.appendChild(c)}});
+             if(!fitsSomewhere(p))el.classList.add('stuck');
+             slot.appendChild(el);
+             slot.addEventListener('pointerdown',e=>startDrag(i,slot,e));
+            }
+            piecesEl.appendChild(slot);
+           });
+          }
+
+          /* ---- drag & drop ---- */
+          function metrics(){
+           const a=cells[0].getBoundingClientRect(),b=cells[1].getBoundingClientRect();
+           return {left:a.left,top:a.top,size:a.width,pitch:b.left-a.left};
+          }
+          function startDrag(i,slot,e){
+           if(busy||drag)return;
+           const p=items[i];if(!p||p.used)return;
+           e.preventDefault();initAudio();
+           const m=metrics(),h=p.shape.length,w=p.shape[0].length;
+           const ghost=document.createElement('div');ghost.className='ghost';
+           ghost.style.gridTemplateColumns='repeat('+w+','+m.size+'px)';
+           ghost.style.gridAutoRows=m.size+'px';
+           p.shape.forEach(row=>row.forEach(v=>{
+            const c=document.createElement('div');c.className='mini'+(v?'':' empty');
+            c.style.width=c.style.height=m.size+'px';
+            if(v)c.style.setProperty('--c',p.color);ghost.appendChild(c);
+           }));
+           document.body.appendChild(ghost);
+           slot.classList.add('lifted');
+           drag={i,p,slot,ghost,m,gw:w*m.pitch-GAP,gh:h*m.pitch-GAP,gx:-99,gy:-99,valid:false};
+           sfx.pick();moveDrag(e);
+           window.addEventListener('pointermove',moveDrag,{passive:false});
+           window.addEventListener('pointerup',endDrag);
+           window.addEventListener('pointercancel',cancelDrag);
+          }
+          function moveDrag(e){
+           if(!drag)return;
+           e.preventDefault();
+           const d=drag,lx=e.clientX-d.gw/2,ly=e.clientY-d.gh-LIFT;
+           d.ghost.style.transform='translate('+lx+'px,'+ly+'px)';
+           const gx=Math.round((lx-d.m.left)/d.m.pitch),gy=Math.round((ly-d.m.top)/d.m.pitch);
+           if(gx!==d.gx||gy!==d.gy){d.gx=gx;d.gy=gy;preview()}
+          }
+          function clearPreview(){
+           for(let k=0;k<cells.length;k++){cells[k].classList.remove('pv','wc')}
+          }
+          function preview(){
+           clearPreview();
+           const d=drag,p=d.p;
+           d.valid=canPlace(p,d.gx,d.gy);
+           if(!d.valid)return;
+           const tmp=grid.map(r=>r.slice());
+           p.shape.forEach((row,dy)=>row.forEach((v,dx)=>{
+            if(v){tmp[d.gy+dy][d.gx+dx]=p.color;const c=cellAt(d.gx+dx,d.gy+dy);c.style.setProperty('--c',p.color);c.classList.add('pv')}
+           }));
+           const f=fullLines(tmp);
+           f.rows.forEach(y=>{for(let x=0;x<N;x++)cellAt(x,y).classList.add('wc')});
+           f.cols.forEach(x=>{for(let y=0;y<N;y++)cellAt(x,y).classList.add('wc')});
+          }
+          function stopDrag(){
+           window.removeEventListener('pointermove',moveDrag);
+           window.removeEventListener('pointerup',endDrag);
+           window.removeEventListener('pointercancel',cancelDrag);
+           clearPreview();
+           if(drag){drag.ghost.remove();drag.slot.classList.remove('lifted')}
+          }
+          function endDrag(){
+           if(!drag)return;
+           const d=drag;stopDrag();drag=null;
+           if(d.valid)place(d.i,d.gx,d.gy);else sfx.bad();
+           // restore preview-tinted empty cells
+           for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!grid[y][x])cellAt(x,y).style.removeProperty('--c');
+          }
+          function cancelDrag(){if(!drag)return;stopDrag();drag=null}
+
           function place(i,x,y){
            const p=items[i];if(!p||p.used||!canPlace(p,x,y))return;
-           p.shape.forEach((row,dy)=>row.forEach((v,dx)=>{if(v)grid[y+dy][x+dx]=p.color}));
-           p.used=true;score+=p.shape.flat().filter(Boolean).length;
-           let rows=[],cols=[];
-           for(let yy=0;yy<N;yy++)if(grid[yy].every(Boolean))rows.push(yy);
-           for(let xx=0;xx<N;xx++)if(grid.every(r=>r[xx]))cols.push(xx);
-           if(rows.length||cols.length){
-            rows.forEach(yy=>grid[yy].fill(null));cols.forEach(xx=>grid.forEach(r=>r[xx]=null));
-            score+=(rows.length+cols.length)*10+Math.max(0,rows.length*cols.length)*5;
-           }
-           scoreEl.textContent=score;draw();
-           if(items.every(v=>v.used))items=[0,1,2].map(()=>makePiece());
-           drawPieces();
-           if(!items.some(v=>!v.used&&fitsSomewhere(v)))overlay.style.display='flex';
+           busy=true;p.used=true;
+           let n=0;
+           p.shape.forEach((row,dy)=>row.forEach((v,dx)=>{if(v){grid[y+dy][x+dx]=p.color;n++}}));
+           score+=n;render();
+           const f=fullLines(grid),lines=f.rows.length+f.cols.length;
+           if(lines){
+            score+=lines*lines*10;
+            f.rows.forEach(yy=>{for(let xx=0;xx<N;xx++)cellAt(xx,yy).classList.add('clearing')});
+            f.cols.forEach(xx=>{for(let yy=0;yy<N;yy++)cellAt(xx,yy).classList.add('clearing')});
+            sfx.clear(lines);updateScore();
+            setTimeout(()=>{
+             f.rows.forEach(yy=>grid[yy].fill(null));
+             f.cols.forEach(xx=>grid.forEach(r=>r[xx]=null));
+             render();finish();
+            },250);
+           }else{sfx.place();updateScore();finish()}
           }
-          function fitsSomewhere(p){for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(canPlace(p,x,y))return true;return false}
-          document.getElementById('restart').onclick=fresh;
-          document.getElementById('again').onclick=fresh;
-          document.getElementById('sound').onclick=()=>{sound=!sound;document.getElementById('sound').textContent='Ovoz: '+(sound?'Yoqilgan':'O‘chiq')};
-          document.addEventListener('visibilitychange',()=>{if(document.hidden)selected=null});
-          fresh();
+          function finish(){
+           if(items.every(v=>v.used))newSet();
+           drawTray();busy=false;
+           if(!items.some(v=>!v.used&&fitsSomewhere(v))){
+            finalEl.textContent=score;
+            newRec.style.display=score>startBest?'block':'none';
+            overlay.style.display='flex';sfx.over();
+           }
+          }
+
+          $('restart').onclick=fresh;
+          $('again').onclick=fresh;
+          function paintSound(){soundBtn.textContent='Ovoz: '+(sound?'Yoqilgan':'O‘chiq')}
+          soundBtn.onclick=()=>{
+           sound=!sound;initAudio();paintSound();
+           try{localStorage.setItem('bp_sound',sound?'1':'0')}catch(e){}
+           if(sound)sfx.pick();
+          };
+          document.addEventListener('contextmenu',e=>e.preventDefault());
+          paintSound();fresh();
           })();
           </script>
-          </body>
-          </html>
-          BP_EOF
-      - name: Build APK
-        run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: BlockPuzzle-32bit-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+      
