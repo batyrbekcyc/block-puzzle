@@ -1,0 +1,279 @@
+name: Build 32-bit ARM APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Create project files
+        run: |
+          mkdir -p $(dirname build.gradle)
+          cat > build.gradle <<'BP_EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          BP_EOF
+          mkdir -p $(dirname settings.gradle)
+          cat > settings.gradle <<'BP_EOF'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "BlockPuzzle"
+          include(":app")
+          BP_EOF
+          mkdir -p $(dirname gradle.properties)
+          cat > gradle.properties <<'BP_EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          BP_EOF
+          mkdir -p $(dirname app/build.gradle)
+          cat > app/build.gradle <<'BP_EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.lostnorx.blockpuzzle'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.lostnorx.blockpuzzle'
+                  minSdk 23
+                  targetSdk 28
+                  versionCode 1
+                  versionName '1.0'
+              }
+
+              // Build a 32-bit ARM APK for older / 32-bit Android devices.
+              defaultConfig {
+                  ndk { abiFilters 'armeabi-v7a' }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          BP_EOF
+          mkdir -p $(dirname app/src/main/AndroidManifest.xml)
+          cat > app/src/main/AndroidManifest.xml <<'BP_EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:allowBackup="false"
+                  android:label="Block Puzzle"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:usesCleartextTraffic="false">
+                  <activity
+                      android:name=".MainActivity"
+                      android:screenOrientation="portrait"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          BP_EOF
+          mkdir -p $(dirname app/src/main/java/com/lostnorx/blockpuzzle/MainActivity.java)
+          cat > app/src/main/java/com/lostnorx/blockpuzzle/MainActivity.java <<'BP_EOF'
+          package com.lostnorx.blockpuzzle;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebView;
+          import android.webkit.WebSettings;
+          import android.view.View;
+          import android.graphics.Color;
+
+          public class MainActivity extends Activity {
+              private WebView webView;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().setStatusBarColor(Color.rgb(16, 21, 34));
+                  getWindow().setNavigationBarColor(Color.rgb(16, 21, 34));
+
+                  webView = new WebView(this);
+                  webView.setBackgroundColor(Color.rgb(16, 21, 34));
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(false);
+                  settings.setAllowFileAccess(true);
+                  settings.setAllowContentAccess(false);
+                  webView.setWebChromeClient(new WebChromeClient());
+                  webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                  setContentView(webView);
+                  webView.loadUrl("file:///android_asset/index.html");
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (webView != null && webView.canGoBack()) webView.goBack();
+                  else super.onBackPressed();
+              }
+          }
+          BP_EOF
+          mkdir -p $(dirname app/src/main/assets/index.html)
+          cat > app/src/main/assets/index.html <<'BP_EOF'
+          <!doctype html>
+          <html lang="uz">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+          <meta name="theme-color" content="#111827">
+          <title>Block Puzzle</title>
+          <style>
+          :root{--bg:#101522;--panel:#1a2435;--cell:#263247;--text:#f4f7fb;--muted:#9ba9bc;--accent:#61d6a8}
+          *{box-sizing:border-box}
+          body{margin:0;min-height:100vh;background:linear-gradient(160deg,#172238,#0d1220 65%);color:var(--text);font-family:system-ui,Arial,sans-serif;display:flex;justify-content:center;align-items:center;padding:16px;touch-action:manipulation}
+          .app{width:min(100%,440px)}
+          .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+          h1{font-size:25px;letter-spacing:.5px;margin:0}
+          .small{font-size:12px;color:var(--muted)}
+          .scorebox{background:var(--panel);padding:9px 15px;border-radius:14px;text-align:center;min-width:100px}
+          .scorebox strong{display:block;font-size:24px}
+          .board-wrap{background:#172235;border:1px solid #2b3b54;border-radius:18px;padding:10px;box-shadow:0 12px 32px #0005}
+          #board{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;aspect-ratio:1}
+          .cell{background:var(--cell);border-radius:5px;aspect-ratio:1;transition:background .08s}
+          .cell.filled{background:var(--c,#62d6a8);box-shadow:inset 0 -3px #0002}
+          .cell.hint{outline:2px solid #ffffff88;outline-offset:-2px}
+          .pieces{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+          .piece-slot{height:104px;border-radius:15px;background:var(--panel);border:1px solid #2b3b54;display:flex;align-items:center;justify-content:center;touch-action:none}
+          .piece{display:grid;gap:3px;grid-template-columns:repeat(4,19px);grid-auto-rows:19px}
+          .mini{width:19px;height:19px;border-radius:4px;background:var(--c)}
+          .empty{background:transparent}
+          .controls{display:flex;gap:9px;margin-top:12px}
+          button{border:0;border-radius:12px;padding:12px 15px;background:#2a3a52;color:var(--text);font-weight:650;font-size:14px;flex:1}
+          button.primary{background:var(--accent);color:#10251d}
+          .help{color:var(--muted);font-size:12px;text-align:center;margin-top:12px;line-height:1.5}
+          .overlay{position:fixed;inset:0;background:#070b13d9;display:none;align-items:center;justify-content:center;padding:22px}
+          .dialog{width:min(100%,340px);background:#1a2639;border:1px solid #3b4c66;border-radius:20px;padding:24px;text-align:center}
+          .dialog h2{margin:0 0 8px}.dialog p{color:var(--muted)}
+          @media(max-height:700px){body{padding:9px}.cell{border-radius:4px}.pieces{margin-top:9px}.piece-slot{height:84px}.controls{margin-top:8px}}
+          </style>
+          </head>
+          <body>
+          <main class="app">
+            <div class="top">
+              <div><h1>BLOCK PUZZLE</h1><div class="small">Bloklarni joylashtir va qatorlarni tozala</div></div>
+              <div class="scorebox"><span class="small">BALL</span><strong id="score">0</strong></div>
+            </div>
+            <div class="board-wrap"><div id="board" aria-label="10 ga 10 o'yin maydoni"></div></div>
+            <div class="pieces" id="pieces"></div>
+            <div class="controls">
+              <button id="restart">Qayta boshlash</button>
+              <button id="sound" class="primary">Ovoz: O‘chiq</button>
+            </div>
+            <div class="help">Pastdagi shaklni bosib, bo‘sh joyga qo‘y. To‘liq qator yoki ustun yo‘qoladi.</div>
+          </main>
+          <div class="overlay" id="over">
+            <div class="dialog">
+              <h2>O‘yin tugadi</h2>
+              <p>Bu yurishda boshqa blokni joylashtirib bo‘lmaydi.</p>
+              <h2 id="finalScore">0</h2>
+              <button class="primary" id="again">Yana o‘ynash</button>
+            </div>
+          </div>
+          <script>
+          (()=>{
+          'use strict';
+          const N=10, colors=['#56c7e8','#f6b84b','#a98af5','#63d69c','#f07891','#6d9df4'];
+          const shapes=[
+           [[1,1,1,1]], [[1],[1],[1],[1]], [[1,1],[1,1]],
+           [[1,1,1],[0,1,0]], [[1,1,1],[1,0,0]], [[1,1,1],[0,0,1]],
+           [[1,1,0],[0,1,1]], [[0,1,1],[1,1,0]], [[1,1,1],[1,1,1]],
+           [[1,0],[1,0],[1,1]], [[0,1],[0,1],[1,1]], [[1,1,1],[0,1,0],[0,1,0]],
+           [[1,1,1,1],[1,0,0,0]], [[1,1,1],[0,1,1]]
+          ];
+          let grid,score,items,sound=false,dragging=null;
+          const board=document.getElementById('board'),pieces=document.getElementById('pieces');
+          const scoreEl=document.getElementById('score'),overlay=document.getElementById('over');
+          function rand(a){return a[Math.floor(Math.random()*a.length)]}
+          function fresh(){grid=Array.from({length:N},()=>Array(N).fill(null));score=0;scoreEl.textContent='0';overlay.style.display='none';items=[0,1,2].map(()=>makePiece());draw();drawPieces()}
+          function makePiece(){let s=rand(shapes);return {shape:s.map(r=>r.slice()),color:rand(colors),used:false}}
+          function draw(){
+           board.innerHTML='';
+           for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+            const d=document.createElement('div');d.className='cell'+(grid[y][x]?' filled':'');
+            if(grid[y][x])d.style.setProperty('--c',grid[y][x]);
+            d.dataset.x=x;d.dataset.y=y;board.appendChild(d);
+           }
+          }
+          function drawPieces(){
+           pieces.innerHTML='';
+           items.forEach((p,i)=>{
+            const slot=document.createElement('div');slot.className='piece-slot';slot.dataset.i=i;
+            if(!p.used){
+             const el=document.createElement('div');el.className='piece';
+             const h=p.shape.length,w=Math.max(...p.shape.map(r=>r.length));
+             el.style.gridTemplateColumns=`repeat(${w},19px)`;
+             p.shape.forEach(row=>{for(let x=0;x<w;x++){const c=document.createElement('div');c.className='mini'+(row[x]?'':' empty');if(row[x])c.style.setProperty('--c',p.color);el.appendChild(c)}});
+             slot.appendChild(el);
+             slot.addEventListener('pointerdown',e=>{e.preventDefault();dragging=i;slot.setPointerCapture(e.pointerId);slot.style.opacity='.55'});
+             slot.addEventListener('pointerup',e=>{slot.style.opacity='1';if(dragging!==null){const target=document.elementFromPoint(e.clientX,e.clientY);const cell=target?.closest('.cell');if(cell)place(dragging,+cell.dataset.x,+cell.dataset.y);dragging=null}});
+             slot.addEventListener('pointercancel',()=>{slot.style.opacity='1';dragging=null});
+             slot.addEventListener('click',()=>{if(!('ontouchstart'in window))selected=i;});
+            }
+            pieces.appendChild(slot);
+           });
+          }
+          let selected=null;
+          board.addEventListener('click',e=>{const c=e.target.closest('.cell');if(!c)return;if(selected!==null){place(selected,+c.dataset.x,+c.dataset.y);selected=null}});
+          function canPlace(p,x,y){
+           for(let dy=0;dy<p.shape.length;dy++)for(let dx=0;dx<p.shape[dy].length;dx++)if(p.shape[dy][dx]){
+            const yy=y+dy,xx=x+dx;if(yy<0||xx<0||yy>=N||xx>=N||grid[yy][xx])return false;
+           }
+           return true;
+          }
+          function place(i,x,y){
+           const p=items[i];if(!p||p.used||!canPlace(p,x,y))return;
+           p.shape.forEach((row,dy)=>row.forEach((v,dx)=>{if(v)grid[y+dy][x+dx]=p.color}));
+           p.used=true;score+=p.shape.flat().filter(Boolean).length;
+           let rows=[],cols=[];
+           for(let yy=0;yy<N;yy++)if(grid[yy].every(Boolean))rows.push(yy);
+           for(let xx=0;xx<N;xx++)if(grid.every(r=>r[xx]))cols.push(xx);
+           if(rows.length||cols.length){
+            rows.forEach(yy=>grid[yy].fill(null));cols.forEach(xx=>grid.forEach(r=>r[xx]=null));
+            score+=(rows.length+cols.length)*10+Math.max(0,rows.length*cols.length)*5;
+           }
+           scoreEl.textContent=score;draw();
+           if(items.every(v=>v.used))items=[0,1,2].map(()=>makePiece());
+           drawPieces();
+           if(!items.some(v=>!v.used&&fitsSomewhere(v)))overlay.style.display='flex';
+          }
+          function fitsSomewhere(p){for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(canPlace(p,x,y))return true;return false}
+          document.getElementById('restart').onclick=fresh;
+          document.getElementById('again').onclick=fresh;
+          document.getElementById('sound').onclick=()=>{sound=!sound;document.getElementById('sound').textContent='Ovoz: '+(sound?'Yoqilgan':'O‘chiq')};
+          document.addEventListener('visibilitychange',()=>{if(document.hidden)selected=null});
+          fresh();
+          })();
+          </script>
+          </body>
+          </html>
+          BP_EOF
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlockPuzzle-32bit-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
